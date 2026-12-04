@@ -24,7 +24,14 @@ import {
   showLoginPrompt,
   showShareSheet,
 } from '@devvit/web/client';
-import { AUTHOR, AUTHOR_URL, IS_WEB, REPO_URL } from './platform';
+import {
+  AUTHOR,
+  AUTHOR_URL,
+  copyText,
+  IS_WEB,
+  REPO_URL,
+  WEB_URL,
+} from './platform';
 import type {
   InitResponse,
   LeaderboardResponse,
@@ -603,21 +610,26 @@ export function Result({
   const total = stats ? stats.dist.reduce((a, b) => a + b, 0) : 0;
   const maxBar = stats ? Math.max(1, ...stats.dist) : 1;
 
+  const [shareLabel, setShareLabel] = useState('Share');
+  const flashShare = (label: string) => {
+    setShareLabel(label);
+    window.setTimeout(() => setShareLabel('Share'), 2200);
+  };
   const share = async () => {
-    const text = `Daily Collision #${puzzle.number} · ${puzzle.theme}\n${grid}\n${
+    const summary = `Daily Collision #${puzzle.number} · ${puzzle.theme}\n${grid}\n${
       progress.solved
         ? `${progress.strikes} ghost${progress.strikes === 1 ? '' : 's'}`
         : 'Event lost'
     }${progress.seconds ? ` · ${formatTime(progress.seconds)}` : ''}`;
+    const text = IS_WEB ? `${summary}\n${WEB_URL}` : summary;
     try {
       await showShareSheet({ title: 'Daily Collision', text });
-    } catch {
-      try {
-        await navigator.clipboard.writeText(text);
-        say('Result copied');
-      } catch {
-        say('Could not share');
-      }
+      flashShare(IS_WEB ? 'Shared' : 'Link ready');
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      flashShare(
+        (await copyText(text)) ? 'Copied to clipboard' : 'Could not share'
+      );
     }
   };
 
@@ -776,7 +788,7 @@ export function Result({
 
         <div className="result-actions">
           <button className="btn ghost-btn" onClick={() => void share()}>
-            Share
+            {shareLabel}
           </button>
           {IS_WEB ? (
             <a
