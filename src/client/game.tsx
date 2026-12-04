@@ -1,0 +1,905 @@
+/*
+ * Daily Collision: the game (expanded view).
+ * Copyright (C) 2026 Brando Sabatini
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version. See the LICENSE file.
+ */
+import './index.css';
+
+import {
+  StrictMode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  exitExpandedMode,
+  showLoginPrompt,
+  showShareSheet,
+} from '@devvit/web/client';
+import type {
+  InitResponse,
+  LeaderboardResponse,
+  Progress,
+  DayStats,
+  UserSummary,
+} from '../shared/api';
+import {
+  MAX_STRIKES,
+  findCandidates,
+  hitKey,
+  trackHits,
+  trackKey,
+  trackThrough,
+  tracksConflict,
+  type Hit,
+  type Particle,
+  type Track,
+} from '../shared/puzzle';
+import { api } from './api';
+import { Detector, type TrackLayer } from './Detector';
+import { nearestHit } from './geometry';
+import { formatTime, untilNextEvent, LevelDots, AttemptDots } from './ui';
+
+const ONBOARD_KEY = 'dc_onboarded_v1';
+
+type Flash = { missing: Hit[]; ghosts: Track[]; trap: Track | null };
+
+type Sheet = 'none' | 'help' | 'board';
+
+export function App() {
+  const [data, setData] = useState<InitResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [reload, setReload] = useState(0);
+  const load = () => {
+    setError(null);
+    setReload((n) => n + 1);
+  };
+
+  useEffect(() => {
+    let live = true;
+    api
+      .init()
+      .then((d) => live && setData(d))
+      .catch(
+        (e: unknown) =>
+          live &&
+          setError(e instanceof Error ? e.message : 'Could not load the event')
+      );
+    return () => {
+      live = false;
+    };
+  }, [reload]);
+
+  if (error) {
+    return (
+      <div className="screen center">
+        <p className="muted">{error}</p>
+        <button className="btn" onClick={load}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="screen center">
+        <div className="loader" aria-label="Loading" />
+        <p className="muted small">Filling the beam…</p>
+      </div>
+    );
+  }
+  return <Game initial={data} />;
+}
+
+export function Game({ initial }: { initial: InitResponse }) {
+  const { puzzle } = initial;
+  const { layers, sectors, kmax, nTracks } = puzzle;
+
+  const [progress, setProgress] = useState<Progress>(initial.progress);
+  const [user, setUser] = useState<UserSummary>(initial.user);
+  const [solution, setSolution] = useState<Particle[] | null>(initial.solution);
+  const [stats, setStats] = useState<DayStats | null>(initial.stats);
+  const [placed, setPlaced] = useState<Track[]>([]);
+  const [hinted, setHinted] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Hit | null>(null);
+  const [flash, setFlash] = useState<Flash>({
+    missing: [],
+    ghosts: [],
+    trap: null,
+  });
+  const [toast, setToast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>('none');
+  const [onboarded, setOnboarded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ONBOARD_KEY) === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [showResult, setShowResult] = useState<boolean>(initial.progress.done);
+  const downHit = useRef<Hit | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const flashTimer = useRef<number | undefined>(undefined);
+
+  const hitSet = useMemo(
+    () => new Set(puzzle.hits.map((h) => hitKey(h.l, h.s))),
+    [puzzle.hits]
+  );
+  const candidates = useMemo(
+    () => findCandidates(puzzle.hits, layers, sectors, kmax),
+    [puzzle.hits, layers, sectors, kmax]
+  );
+
+  const locked = progress.found;
+  const active = useMemo(() => [...locked, ...placed], [locked, placed]);
+
+  const usedHits = useMemo(() => {
+    const s = new Set<string>();
+    for (const t of active)
+      for (const h of trackHits(t, layers, sectors)) s.add(hitKey(h.l, h.s));
+    return s;
+  }, [active, layers, sectors]);
+
+  const say = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const flashFor = useCallback((f: Partial<Flash>, ms = 1400) => {
+    setFlash({ missing: [], ghosts: [], trap: null, ...f });
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(
+      () => setFlash({ missing: [], ghosts: [], trap: null }),
+      ms
+    );
+  }, []);
+
+  const buzz = (ms: number) => {
+    try {
+      navigator.vibrate?.(ms);
+    } catch {
+      // not supported
+    }
+  };
+
+  /** Tracks through the selected hit that fit with what is on the board. */
+  const options = useMemo(() => {
+    if (!selected) return [];
+    return candidates.filter(
+      (c) =>
+        trackHits(c, layers, sectors).some(
+          (h) => h.l === selected.l && h.s === selected.s
+        ) && !active.some((t) => tracksConflict(t, c, layers, sectors))
+    );
+  }, [selected, candidates, active, layers, sectors]);
+
+  const trackOwning = useCallback(
+    (h: Hit, list: Track[]) =>
+      list.find((t) =>
+        trackHits(t, layers, sectors).some((p) => p.l === h.l && p.s === h.s)
+      ) ?? null,
+    [layers, sectors]
+  );
+
+  const tryConnect = useCallback(
+    (a: Hit, b: Hit): boolean => {
+      if (a.l === b.l) return false;
+      const t = trackThrough(a, b, sectors, kmax);
+      if (!t) {
+        say('Too bent: no particle curls that much');
+        flashFor({});
+        return true;
+      }
+      const missing = trackHits(t, layers, sectors).filter(
+        (h) => !hitSet.has(hitKey(h.l, h.s))
+      );
+      if (missing.length) {
+        say(
+          `No hit on layer ${missing.map((m) => m.l + 1).join(', ')}, so no track there`
+        );
+        flashFor({ missing, trap: t });
+        buzz(30);
+        return true;
+      }
+      if (active.some((x) => tracksConflict(x, t, layers, sectors))) {
+        say('That path uses a hit that already belongs to a track');
+        flashFor({ trap: t });
+        buzz(30);
+        return true;
+      }
+      setPlaced((p) => [...p, t]);
+      setSelected(null);
+      buzz(12);
+      return true;
+    },
+    [sectors, kmax, layers, hitSet, active, say, flashFor]
+  );
+
+  const onPointer = useCallback(
+    (x: number, y: number, phase: 'down' | 'up') => {
+      if (progress.done || busy) return;
+      const h = nearestHit(puzzle.hits, sectors, x, y, 9);
+      if (phase === 'down') {
+        downHit.current = null;
+        if (!h) {
+          setSelected(null);
+          return;
+        }
+        const lockedOwner = trackOwning(h, locked);
+        if (lockedOwner) {
+          say('Confirmed track: that one is real');
+          return;
+        }
+        const owner = trackOwning(h, placed);
+        if (owner) {
+          setPlaced((p) => p.filter((t) => trackKey(t) !== trackKey(owner)));
+          if (hinted === trackKey(owner)) setHinted(null);
+          setSelected(null);
+          say('Track removed');
+          return;
+        }
+        if (
+          selected &&
+          (selected.l !== h.l || selected.s !== h.s) &&
+          selected.l !== h.l
+        ) {
+          tryConnect(selected, h);
+          return;
+        }
+        if (selected && selected.l === h.l && selected.s === h.s) {
+          setSelected(null);
+          return;
+        }
+        setSelected(h);
+        downHit.current = h;
+        return;
+      }
+      // drag from one hit to another
+      const start = downHit.current;
+      downHit.current = null;
+      if (start && h && (start.l !== h.l || start.s !== h.s) && start.l !== h.l)
+        tryConnect(start, h);
+    },
+    [
+      progress.done,
+      busy,
+      puzzle.hits,
+      sectors,
+      trackOwning,
+      locked,
+      placed,
+      hinted,
+      selected,
+      tryConnect,
+      say,
+    ]
+  );
+
+  const finishOnboarding = () => {
+    setOnboarded(true);
+    try {
+      localStorage.setItem(ONBOARD_KEY, '1');
+    } catch {
+      // storage blocked
+    }
+  };
+
+  const submit = async () => {
+    if (placed.length === 0 || busy) return;
+    setBusy(true);
+    setSelected(null);
+    try {
+      const res = await api.attempt(
+        placed,
+        locked,
+        progress.strikes,
+        progress.checks
+      );
+      const ghosts = res.verdicts.filter((v) => !v.real).map((v) => v.track);
+      const merged: Progress = user.loggedIn
+        ? res.progress
+        : {
+            ...res.progress,
+            rows: [...progress.rows, ...res.progress.rows],
+            hintUsed: progress.hintUsed,
+          };
+      setProgress(merged);
+      setPlaced([]);
+      setHinted(null);
+      setUser(res.user.loggedIn ? res.user : user);
+      finishOnboarding();
+      if (ghosts.length) {
+        flashFor({ ghosts }, 1800);
+        buzz(60);
+      }
+      if (res.progress.done) {
+        setSolution(res.solution);
+        setStats(res.stats);
+        window.setTimeout(
+          () => setShowResult(true),
+          ghosts.length ? 1500 : 900
+        );
+      } else if (ghosts.length) {
+        const left = MAX_STRIKES - merged.strikes;
+        say(
+          `${ghosts.length === 1 ? 'A ghost track' : `${ghosts.length} ghost tracks`}! ${left} ${left === 1 ? 'life' : 'lives'} left`
+        );
+      } else {
+        const real = res.verdicts.length;
+        say(`${real === 1 ? 'Real track' : `All ${real} real`}: locked in`);
+      }
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'Something went wrong');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const askHint = async () => {
+    if (progress.hintUsed || hinted || busy) return;
+    setBusy(true);
+    try {
+      const res = await api.hint(locked);
+      // The hinted track is confirmed. Drop drafts that clash with it.
+      setPlaced((p) =>
+        p.filter(
+          (t) =>
+            trackKey(t) !== trackKey(res.track) &&
+            !tracksConflict(t, res.track, layers, sectors)
+        )
+      );
+      setHinted(trackKey(res.track));
+      setProgress((p) => ({
+        ...p,
+        hintUsed: true,
+        found: [...p.found, res.track],
+      }));
+      say('Hint: this track is real, locked in');
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'No hint available');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ---------------------------------------------------------- what to draw
+
+  const layersToDraw: TrackLayer[] = useMemo(() => {
+    const out: TrackLayer[] = [];
+    if (progress.done && solution) {
+      for (const p of solution) {
+        out.push({
+          track: p.track,
+          kind: p.golden ? 'golden' : 'real',
+          label: p.symbol,
+        });
+      }
+      if (stats?.topGhost)
+        out.push({ track: stats.topGhost.track, kind: 'trap' });
+      return out;
+    }
+    for (const t of options) out.push({ track: t, kind: 'preview' });
+    if (flash.trap) out.push({ track: flash.trap, kind: 'missing' });
+    for (const g of flash.ghosts) out.push({ track: g, kind: 'ghost' });
+    for (const t of locked)
+      out.push({ track: t, kind: trackKey(t) === hinted ? 'hint' : 'real' });
+    for (const t of placed) out.push({ track: t, kind: 'placed' });
+    return out;
+  }, [progress.done, solution, stats, options, flash, locked, placed, hinted]);
+
+  const coach = useMemo(() => {
+    if (progress.done) return null;
+    if (selected && options.length === 0)
+      return 'No free track runs through this hit. It may be noise.';
+    if (onboarded) return null;
+    if (active.length === 0 && !selected)
+      return 'Tap a hit. Dashed lines show every track that could pass through it.';
+    if (active.length === 0 && selected)
+      return 'Now tap another hit on a dashed line to draft that track.';
+    if (active.length < nTracks)
+      return `Draft all ${nTracks} tracks. They never share a hit, and some hits line up by chance: ghosts.`;
+    return 'Drafting is free. Press Reconstruct to check: each ghost you check costs a life.';
+  }, [
+    progress.done,
+    selected,
+    options.length,
+    onboarded,
+    active.length,
+    nTracks,
+  ]);
+
+  const remaining = nTracks - locked.length;
+  const checkLabel =
+    placed.length === 0
+      ? 'Reconstruct'
+      : placed.length === remaining
+        ? 'Reconstruct'
+        : `Check ${placed.length} track${placed.length === 1 ? '' : 's'}`;
+
+  return (
+    <div className="screen game">
+      <header className="topbar">
+        <button
+          className="icon-btn"
+          aria-label="Close"
+          onClick={(e) => exitExpandedMode(e.nativeEvent)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
+        <div className="title-block">
+          <div className="eyebrow">
+            #{puzzle.number} · {puzzle.theme}
+          </div>
+          <div className="title">Daily Collision</div>
+        </div>
+        <button
+          className="icon-btn"
+          aria-label="How to play"
+          onClick={() => setSheet('help')}
+        >
+          ?
+        </button>
+      </header>
+
+      <div className="statusbar">
+        <span className="pill">
+          <b>
+            {active.length}/{nTracks}
+          </b>{' '}
+          tracks
+        </span>
+        <AttemptDots strikes={progress.strikes} max={MAX_STRIKES} />
+        <LevelDots level={puzzle.level} />
+      </div>
+
+      <main className="board-wrap">
+        <Detector
+          puzzle={puzzle}
+          tracks={layersToDraw}
+          selected={selected}
+          usedHits={usedHits}
+          missing={flash.missing}
+          onPointer={onPointer}
+          animateIn
+          className={progress.done ? 'done' : ''}
+          ariaLabel={`Event display: ${puzzle.hits.length} hits, find ${nTracks} tracks`}
+        />
+        {coach && <div className="coach">{coach}</div>}
+        {toast && <div className="toast">{toast}</div>}
+      </main>
+
+      {!progress.done ? (
+        <footer className="actions">
+          <button
+            className="btn ghost-btn"
+            disabled={placed.length === 0 || busy}
+            onClick={() => {
+              setPlaced([]);
+              setSelected(null);
+            }}
+          >
+            Clear
+          </button>
+          <button
+            className="btn ghost-btn"
+            disabled={progress.hintUsed || busy || remaining <= 1}
+            onClick={() => void askHint()}
+            title="Reveal one real track (once per event)"
+          >
+            Hint
+          </button>
+          <button
+            className={`btn primary ${active.length === nTracks ? 'ready' : ''}`}
+            disabled={placed.length === 0 || busy}
+            onClick={() => void submit()}
+          >
+            {busy ? 'Checking…' : checkLabel}
+          </button>
+        </footer>
+      ) : (
+        <footer className="actions">
+          <button className="btn primary" onClick={() => setShowResult(true)}>
+            See results
+          </button>
+        </footer>
+      )}
+
+      {showResult && progress.done && (
+        <Result
+          initial={initial}
+          progress={progress}
+          solution={solution ?? []}
+          stats={stats}
+          user={user}
+          onClose={() => setShowResult(false)}
+          onBoard={() => setSheet('board')}
+          say={say}
+        />
+      )}
+      {sheet === 'help' && (
+        <Help nTracks={nTracks} onClose={() => setSheet('none')} />
+      )}
+      {sheet === 'board' && <Leaderboard onClose={() => setSheet('none')} />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ result
+
+export function Result({
+  initial,
+  progress,
+  solution,
+  stats,
+  user,
+  onClose,
+  onBoard,
+  say,
+}: {
+  initial: InitResponse;
+  progress: Progress;
+  solution: Particle[];
+  stats: DayStats | null;
+  user: UserSummary;
+  onClose: () => void;
+  onBoard: () => void;
+  say: (m: string) => void;
+}) {
+  const { puzzle } = initial;
+  const [message, setMessage] = useState('');
+  const [commenting, setCommenting] = useState(false);
+  const [commented, setCommented] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const [countdown, setCountdown] = useState(untilNextEvent());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setCountdown(untilNextEvent()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const grid = progress.rows
+    .map((r) => r.map((ok) => (ok ? '🟩' : '🟥')).join(''))
+    .join('\n');
+  const headline = progress.solved
+    ? progress.strikes === 0
+      ? 'Clean reconstruction!'
+      : 'Event reconstructed'
+    : 'The event got away';
+  const score = progress.solved ? `${progress.strikes}` : 'X';
+
+  const golden = solution.filter((p) => p.golden);
+  const total = stats ? stats.dist.reduce((a, b) => a + b, 0) : 0;
+  const maxBar = stats ? Math.max(1, ...stats.dist) : 1;
+
+  const share = async () => {
+    const text = `Daily Collision #${puzzle.number} · ${puzzle.theme}\n${grid}\n${
+      progress.solved
+        ? `${progress.strikes} ghost${progress.strikes === 1 ? '' : 's'}`
+        : 'Event lost'
+    }${progress.seconds ? ` · ${formatTime(progress.seconds)}` : ''}`;
+    try {
+      await showShareSheet({ title: 'Daily Collision', text });
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text);
+        say('Result copied');
+      } catch {
+        say('Could not share');
+      }
+    }
+  };
+
+  const comment = async () => {
+    setCommenting(true);
+    try {
+      const res = await api.comment(message);
+      setCommented(true);
+      say(res.message);
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'Could not comment');
+    } finally {
+      setCommenting(false);
+    }
+  };
+
+  const join = async () => {
+    try {
+      const res = await api.subscribe();
+      setJoined(true);
+      say(res.message);
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'Could not join');
+    }
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="sheet result"
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Results"
+      >
+        <button
+          className="sheet-close"
+          aria-label="Close results"
+          onClick={onClose}
+        >
+          ×
+        </button>
+        <div className="eyebrow">
+          #{puzzle.number} · {puzzle.theme}
+        </div>
+        <h2 className={progress.solved ? 'win' : 'lose'}>{headline}</h2>
+
+        <div className="result-row">
+          <pre className="grid" aria-label="Your attempts">
+            {grid}
+          </pre>
+          <div className="numbers">
+            <div>
+              <b>{score}</b>
+              <span>ghosts</span>
+            </div>
+            {progress.seconds !== null && (
+              <div>
+                <b>{formatTime(progress.seconds)}</b>
+                <span>time</span>
+              </div>
+            )}
+            {user.loggedIn && (
+              <div>
+                <b>{user.streak}</b>
+                <span>day streak</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="particles">
+          {solution.map((p) => (
+            <span
+              key={trackKey(p.track)}
+              className={`chip ${p.golden ? 'gold' : ''}`}
+              title={p.name}
+            >
+              {p.symbol} <small>{p.pt} GeV</small>
+            </span>
+          ))}
+        </div>
+        {golden.length > 0 && (
+          <p className="small muted">
+            The{' '}
+            {golden.length === 1
+              ? 'gold track is a muon'
+              : `${golden.length} gold tracks are muons`}
+            : stiff, fast and straight. That is what a trigger looks for.
+          </p>
+        )}
+
+        {stats && total > 0 && (
+          <div className="community">
+            <div className="section-title">
+              {stats.players} {stats.players === 1 ? 'player' : 'players'} ·
+              ghosts checked
+            </div>
+            <div className="bars">
+              {(['0', '1', '2', 'X'] as const).map((label, i) => (
+                <div className="bar" key={label}>
+                  <span>{label}</span>
+                  <div className="track">
+                    <div
+                      className="fill"
+                      style={{
+                        width: `${(100 * (stats.dist[i] ?? 0)) / maxBar}%`,
+                      }}
+                    />
+                  </div>
+                  <em>{Math.round((100 * (stats.dist[i] ?? 0)) / total)}%</em>
+                </div>
+              ))}
+            </div>
+            {stats.topGhost && stats.topGhost.pct > 0 && (
+              <p className="small">
+                <span className="ghost-swatch" /> {stats.topGhost.pct}% of
+                players fell for the dashed red ghost on the board.
+              </p>
+            )}
+          </div>
+        )}
+
+        {user.loggedIn ? (
+          <p className="small muted">
+            Your flair: <b>⚛ {user.rank}</b>
+            {user.nextRank
+              ? ` · ${user.nextRank.at - user.solved} more solve(s) to ${user.nextRank.title}`
+              : ''}
+          </p>
+        ) : (
+          <p className="small">
+            <button className="link" onClick={() => showLoginPrompt()}>
+              Log in
+            </button>{' '}
+            to keep a streak and earn a flair rank.
+          </p>
+        )}
+
+        {user.loggedIn && !commented && (
+          <div className="comment-box">
+            <input
+              value={message}
+              maxLength={300}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Add a thought (optional)"
+              aria-label="Optional message"
+            />
+            <button
+              className="btn"
+              disabled={commenting}
+              onClick={() => void comment()}
+            >
+              {commenting ? 'Posting…' : 'Comment my result'}
+            </button>
+          </div>
+        )}
+
+        <div className="result-actions">
+          <button className="btn ghost-btn" onClick={() => void share()}>
+            Share
+          </button>
+          <button className="btn ghost-btn" onClick={onBoard}>
+            Leaderboard
+          </button>
+          {user.loggedIn && !joined && initial.subreddit && (
+            <button className="btn ghost-btn" onClick={() => void join()}>
+              Join r/{initial.subreddit}
+            </button>
+          )}
+        </div>
+
+        <p className="next">
+          {initial.isToday
+            ? 'Next event in'
+            : 'Today’s event is live. A new one in'}{' '}
+          <b>{countdown}</b>
+        </p>
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ help
+
+export function Help({
+  nTracks,
+  onClose,
+}: {
+  nTracks: number;
+  onClose: () => void;
+}) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="sheet"
+        onClick={(e) => e.stopPropagation()}
+        aria-label="How to play"
+      >
+        <button className="sheet-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+        <h2>How to play</h2>
+        <ul className="rules">
+          <li>
+            Particles fly out of the collision in the centre and leave one{' '}
+            <b className="hit-word">hit</b> on each of the five layers.
+          </li>
+          <li>
+            Each track bends evenly: it moves the same number of slots from one
+            layer to the next.
+          </li>
+          <li>
+            Tap one hit, then another on a dashed line, to draft a track. Tap it
+            again to remove it.
+          </li>
+          <li>
+            There are exactly {nTracks} real tracks and they never share a hit.
+            Some hits are noise, and some line up by chance: those are{' '}
+            <b className="ghost-word">ghost tracks</b>.
+          </li>
+          <li>
+            Drafting is free. Reconstruct checks your drafts: real tracks lock
+            in green, and each check that holds a ghost costs one of your{' '}
+            {MAX_STRIKES} lives.
+          </li>
+          <li>
+            Only one full set of {nTracks} tracks fits the hits. Find it before
+            you check and you can’t miss.
+          </li>
+        </ul>
+        <p className="small muted">
+          A new event lands every day at 00:00 UTC. Monday is gentle; Higgs
+          Sunday is not.
+        </p>
+        <hr />
+        <p className="small muted">
+          Made by a computing infrastructure engineer who keeps a real LHC
+          experiment’s data-acquisition system running. Real tracking software
+          untangles thousands of hits like these forty million times a second.
+          Fan project: not affiliated with or endorsed by CERN.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ leaderboard
+
+export function Leaderboard({ onClose }: { onClose: () => void }) {
+  const [data, setData] = useState<LeaderboardResponse | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .leaderboard()
+      .then(setData)
+      .catch((e: unknown) =>
+        setErr(e instanceof Error ? e.message : 'Could not load')
+      );
+  }, []);
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="sheet"
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Leaderboard"
+      >
+        <button className="sheet-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+        <h2>Today’s shift log</h2>
+        <p className="small muted">Fewest ghosts first, then fastest time.</p>
+        {err && <p className="muted">{err}</p>}
+        {!data && !err && <div className="loader small" />}
+        {data && data.top.length === 0 && (
+          <p className="muted">No one has reconstructed this event yet.</p>
+        )}
+        {data && data.top.length > 0 && (
+          <ol className="lb">
+            {data.top.map((r) => (
+              <li key={r.name} className={data.me?.name === r.name ? 'me' : ''}>
+                <span className="rank">{r.rank}</span>
+                <span className="name">u/{r.name}</span>
+                <span className="tries">
+                  {r.strikes === 0 ? 'clean' : `${r.strikes}👻`}
+                </span>
+                <span className="time">{formatTime(r.seconds)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {data?.me && data.me.rank > 10 && (
+          <p className="small">
+            You: #{data.me.rank} of {data.total} · {data.me.strikes} ghosts ·{' '}
+            {formatTime(data.me.seconds)}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);

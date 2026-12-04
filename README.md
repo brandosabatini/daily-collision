@@ -1,0 +1,92 @@
+# Daily Collision
+
+**Reconstruct today's particle collision.** A daily logic puzzle for Reddit, built on [Devvit Web](https://developers.reddit.com/docs).
+
+Every day at 00:00 UTC a new collision event lands in the subreddit. You see what a particle detector sees: a ring of hits and nothing else. Your job is to join the hits into the particle tracks that made them, and to avoid the **ghost tracks**: hits that line up by chance.
+
+Made for [Reddit's Game of the Day Hackathon](https://redditgameofday2026.devpost.com/) (2026).
+
+## How to play
+
+- Particles fly out of the collision in the centre and leave one hit on each of the five detector layers.
+- Each track bends evenly: it moves the same number of slots from one layer to the next. Straight tracks are fast; curly ones are slow. The direction of the bend is the charge.
+- Tap a hit to see, as dashed lines, every track that could pass through it. Tap a second hit on one of them to draft that track.
+- There are exactly *N* real tracks, and they never share a hit. Some hits are noise. Some line up by chance into ghosts.
+- **Drafting is free. Checking is not.** Press Reconstruct to check your drafts: real tracks lock in green, and any check that holds a ghost costs one of your three lives.
+- Only one full set of *N* tracks fits the hits. If you find it before you check anything, you can't miss.
+
+A week of events runs from gentle to brutal:
+
+| Day | Event | Tracks | What to look for |
+| --- | --- | --- | --- |
+| Mon | Minimum bias | 4 | A quiet warm-up |
+| Tue | W boson | 5 | One stiff muon |
+| Wed | Z boson | 5 | Two muons, back to back, opposite charge |
+| Thu | Top pair | 6 | Curly tracks everywhere |
+| Fri | Di-jet | 6 | Crossings and more ghosts |
+| Sat | Pile-up | 7 | A busy, noisy crossing |
+| Sun | Higgs Sunday | 8 | Four golden muons in a crowd |
+
+## Reddit features
+
+- **A post a day.** A scheduled job creates the day's post at 00:00 UTC. Old posts stay playable as an archive.
+- **Inline preview.** The feed card shows the day's live event display, the event type, its difficulty, your streak and how many people have played.
+- **Streaks and flair.** Finishing today's event keeps your streak. Your subreddit flair shows a rank named after real roles in an LHC collaboration (Summer Student, PhD Student, Shifter, Shift Leader, Run Coordinator, Spokesperson) and your streak.
+- **Comments.** "Comment my result" posts your result grid as *you*, only when you press it. A bare result replies under one pinned results comment; add your own words and it goes top level, so the main thread stays a real conversation.
+- **Community stats.** After you finish you see how many players finished clean or with one, two or three ghosts, and which ghost track fooled the most people (drawn on the board).
+- **Leaderboard.** Fewest ghosts first, then fastest time.
+- **Join the community** button, kept separate from every other action.
+- Logged-out players can play the whole event; logging in saves a streak and flair.
+
+## The puzzle engine
+
+Everything lives in [`src/shared/puzzle.ts`](src/shared/puzzle.ts) and is deterministic: the same date always gives the same event.
+
+1. Place the day's real tracks (golden muons first, in opposite-charge pairs).
+2. Plant ghosts: a ghost is a line through one hit of one real track and one hit of another, completed with extra noise hits. Because every ghost crosses **at least two** real tracks, you can never swap one in for a real track and still have a full set.
+3. Add random noise.
+4. Enumerate every possible track in the event and count the ways to choose *N* that share no hit, with a small backtracking solver. Keep the event only if there is **exactly one** answer and the number of ghosts fits the day's difficulty.
+
+The tests generate a full year of events and check every one for a unique answer, ghost count, charge balance and that the solver agrees with the generator.
+
+The answer never leaves the server: the client gets only the hits, and checks go through `/api/attempt`.
+
+## Project layout
+
+```
+src/shared/puzzle.ts     puzzle generator, solver, checker, ranks (with tests)
+src/shared/api.ts        types shared by client and server
+src/server/              Hono server: API, Redis state, daily scheduler, menu, triggers
+src/client/splash.*      inline view shown in the feed
+src/client/game.*        expanded game view
+src/client/Detector.tsx  SVG event display
+devvit.json              Devvit configuration (entry points, scheduler, permissions)
+```
+
+## Develop
+
+Requires Node.js 22.6 or newer and a Reddit account.
+
+```bash
+npm install
+npm run test:unit      # puzzle engine tests
+npm run test:types     # TypeScript
+npm run lint
+npm run login          # devvit login
+npm run dev            # devvit playtest in your test subreddit
+npm run deploy         # type check, lint, devvit upload
+```
+
+Moderators get two subreddit menu items: **post today's event** (does nothing if it exists) and **new demo post**.
+
+## About the author
+
+I'm Brando Sabatini, a computing infrastructure engineer in the data-acquisition group of a large LHC experiment, where I keep the online computing cluster healthy and observable. Before that I ran data-centre operations for weather-satellite missions, supported enterprise storage across EMEA, and wrote *Kubernetes for Absolute Beginners* (Apress). Every day the detector I work on turns collisions into hits, and software turns hits back into particles. Daily Collision is that job, shrunk to a coffee-break puzzle.
+
+Fan project. Not affiliated with or endorsed by CERN or any experiment. Physics is simplified for play.
+
+## License
+
+Copyright (C) 2026 Brando Sabatini.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
