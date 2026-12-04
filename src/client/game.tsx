@@ -1,6 +1,6 @@
 /*
  * Daily Collision: the game (expanded view).
- * Copyright (C) 2026 Brando Sabatini
+ * Copyright (C) 2026 Brando Marzio Sabatini
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,9 +20,11 @@ import {
 import { createRoot } from 'react-dom/client';
 import {
   exitExpandedMode,
+  navigateTo,
   showLoginPrompt,
   showShareSheet,
 } from '@devvit/web/client';
+import { AUTHOR, AUTHOR_URL, IS_WEB, REPO_URL } from './platform';
 import type {
   InitResponse,
   LeaderboardResponse,
@@ -32,6 +34,7 @@ import type {
 } from '../shared/api';
 import {
   MAX_STRIKES,
+  addDays,
   findCandidates,
   hitKey,
   trackHits,
@@ -429,15 +432,19 @@ export function Game({ initial }: { initial: InitResponse }) {
   return (
     <div className="screen game">
       <header className="topbar">
-        <button
-          className="icon-btn"
-          aria-label="Close"
-          onClick={(e) => exitExpandedMode(e.nativeEvent)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
+        {IS_WEB ? (
+          <span className="icon-spacer" />
+        ) : (
+          <button
+            className="icon-btn"
+            aria-label="Close"
+            onClick={(e) => exitExpandedMode(e.nativeEvent)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+        )}
         <div className="title-block">
           <div className="eyebrow">
             #{puzzle.number} · {puzzle.theme}
@@ -463,6 +470,11 @@ export function Game({ initial }: { initial: InitResponse }) {
         <AttemptDots strikes={progress.strikes} max={MAX_STRIKES} />
         <LevelDots level={puzzle.level} />
       </div>
+      {IS_WEB && (
+        <div className="sim-note">
+          Simulated event · the LHC is in Long Shutdown 3
+        </div>
+      )}
 
       <main className="board-wrap">
         <Detector
@@ -721,7 +733,7 @@ export function Result({
 
         {user.loggedIn ? (
           <p className="small muted">
-            Your flair: <b>⚛ {user.rank}</b>
+            {IS_WEB ? 'Your rank' : 'Your flair'}: <b>⚛ {user.rank}</b>
             {user.nextRank
               ? ` · ${user.nextRank.at - user.solved} more solve(s) to ${user.nextRank.title}`
               : ''}
@@ -735,7 +747,7 @@ export function Result({
           </p>
         )}
 
-        {user.loggedIn && !commented && (
+        {user.loggedIn && !commented && !IS_WEB && (
           <div className="comment-box">
             <input
               value={message}
@@ -758,9 +770,33 @@ export function Result({
           <button className="btn ghost-btn" onClick={() => void share()}>
             Share
           </button>
-          <button className="btn ghost-btn" onClick={onBoard}>
-            Leaderboard
-          </button>
+          {IS_WEB ? (
+            <a
+              className="btn ghost-btn"
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener"
+            >
+              Source code
+            </a>
+          ) : (
+            <button className="btn ghost-btn" onClick={onBoard}>
+              Leaderboard
+            </button>
+          )}
+          {IS_WEB && puzzle.number > 1 && (
+            <a
+              className="btn ghost-btn"
+              href={`?date=${addDays(puzzle.date, -1)}`}
+            >
+              Previous event
+            </a>
+          )}
+          {IS_WEB && !initial.isToday && (
+            <a className="btn ghost-btn" href="./">
+              Today’s event
+            </a>
+          )}
           {user.loggedIn && !joined && initial.subreddit && (
             <button className="btn ghost-btn" onClick={() => void join()}>
               Join r/{initial.subreddit}
@@ -833,10 +869,22 @@ export function Help({
         </p>
         <hr />
         <p className="small muted">
-          Made by a computing infrastructure engineer who keeps a real LHC
-          experiment’s data-acquisition system running. Real tracking software
-          untangles thousands of hits like these forty million times a second.
-          Fan project: not affiliated with or endorsed by CERN.
+          The LHC has been in Long Shutdown 3 since June 2026, being rebuilt as
+          the High-Luminosity LHC. Until beams return, every event here is
+          simulated. Real tracking software untangles hits like these forty
+          million times a second.
+        </p>
+        <p className="small muted">
+          Made by{' '}
+          <button className="link" onClick={() => navigateTo(AUTHOR_URL)}>
+            {AUTHOR}
+          </button>
+          , a computing infrastructure engineer who keeps an LHC experiment’s
+          data-acquisition cluster running. Fan project: not affiliated with or
+          endorsed by CERN.{' '}
+          <button className="link" onClick={() => navigateTo(REPO_URL)}>
+            Source code (GPL-3.0)
+          </button>
         </p>
       </section>
     </div>

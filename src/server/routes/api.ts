@@ -1,6 +1,6 @@
 /*
  * Daily Collision: player-facing API.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import { Hono } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';

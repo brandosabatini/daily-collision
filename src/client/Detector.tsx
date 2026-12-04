@@ -1,6 +1,6 @@
 /*
  * Daily Collision: the event display.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import { useMemo, type PointerEvent as ReactPointerEvent } from 'react';
 import {

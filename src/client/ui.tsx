@@ -1,6 +1,6 @@
 /*
  * Daily Collision: small shared UI pieces.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 export function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);

@@ -1,6 +1,6 @@
 /*
  * Daily Collision: styles.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  *
  * The look borrows from real event displays and control-room screens:
  * deep navy, amber hits, cyan tracks, one accent per meaning.
@@ -175,6 +175,25 @@ button {
   justify-content: space-between;
   padding: 10px 12px 4px;
   gap: 8px;
+}
+.icon-spacer {
+  width: 40px;
+  height: 40px;
+}
+.sim-note {
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding-top: 6px;
+}
+a.btn {
+  color: var(--text);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 .title-block {
   text-align: center;

@@ -1,6 +1,6 @@
 /*
  * Daily Collision: types shared by the client and the server.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import type { Particle, PublicPuzzle, Track } from './puzzle';
 

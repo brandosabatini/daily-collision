@@ -1,6 +1,6 @@
 /*
  * Daily Collision: the post as it appears in the feed (inline view).
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import './index.css';
 

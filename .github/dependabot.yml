@@ -11,6 +11,9 @@ updates:
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Devvit's TypeScript 7 support is still initial; stay on 6.x for now
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     cooldown:
       exclude:
         - "devvit"

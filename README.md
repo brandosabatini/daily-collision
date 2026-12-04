@@ -1,12 +1,20 @@
 # Daily Collision
 
-**Reconstruct today's particle collision.** A daily logic puzzle for Reddit, built on [Devvit Web](https://developers.reddit.com/docs).
+![Daily Collision](docs/images/hero.png)
+
+**Reconstruct today's particle collision.** A daily logic puzzle for Reddit, built on [Devvit Web](https://developers.reddit.com/docs) by [Brando Marzio Sabatini](https://www.linkedin.com/in/brandosabatini/).
+
+**▶ Play in your browser: [brandosabatini.github.io/daily-collision](https://brandosabatini.github.io/daily-collision/)** (a standalone version, no Reddit account needed)
 
 Every day at 00:00 UTC a new collision event lands in the subreddit. You see what a particle detector sees: a ring of hits and nothing else. Your job is to join the hits into the particle tracks that made them, and to avoid the **ghost tracks**: hits that line up by chance.
 
 Made for [Reddit's Game of the Day Hackathon](https://redditgameofday2026.devpost.com/) (2026).
 
+> **Simulated events.** The LHC has been in [Long Shutdown 3](https://ats-news.web.cern.ch/?p=2009) since June 2026 while it is rebuilt as the High-Luminosity LHC. Until beams return, every collision in this game is generated, not recorded.
+
 ## How to play
+
+![How it plays](docs/images/gameplay.png)
 
 - Particles fly out of the collision in the centre and leave one hit on each of the five detector layers.
 - Each track bends evenly: it moves the same number of slots from one layer to the next. Straight tracks are fast; curly ones are slow. The direction of the bend is the charge.
@@ -16,6 +24,8 @@ Made for [Reddit's Game of the Day Hackathon](https://redditgameofday2026.devpos
 - Only one full set of *N* tracks fits the hits. If you find it before you check anything, you can't miss.
 
 A week of events runs from gentle to brutal:
+
+![A week of physics](docs/images/week.png)
 
 | Day | Event | Tracks | What to look for |
 | --- | --- | --- | --- |
@@ -29,6 +39,8 @@ A week of events runs from gentle to brutal:
 
 ## Reddit features
 
+<img src="docs/images/feed-preview.png" alt="The post in the Reddit feed" width="560">
+
 - **A post a day.** A scheduled job creates the day's post at 00:00 UTC. Old posts stay playable as an archive.
 - **Inline preview.** The feed card shows the day's live event display, the event type, its difficulty, your streak and how many people have played.
 - **Streaks and flair.** Finishing today's event keeps your streak. Your subreddit flair shows a rank named after real roles in an LHC collaboration (Summer Student, PhD Student, Shifter, Shift Leader, Run Coordinator, Spokesperson) and your streak.
@@ -37,6 +49,17 @@ A week of events runs from gentle to brutal:
 - **Leaderboard.** Fewest ghosts first, then fastest time.
 - **Join the community** button, kept separate from every other action.
 - Logged-out players can play the whole event; logging in saves a streak and flair.
+
+## Web version
+
+The same game runs outside Reddit as a static site: [brandosabatini.github.io/daily-collision](https://brandosabatini.github.io/daily-collision/). It uses the same puzzle engine in the browser, keeps progress and streaks in local storage, and adds `?date=YYYY-MM-DD` to replay any past event. Reddit-only features (comments, flair, leaderboard, community stats) live in the Reddit version.
+
+```bash
+npm run build:web      # builds dist/web
+npm run preview:web    # serves it locally
+```
+
+A GitHub Actions workflow builds and publishes it to GitHub Pages on every push to `main`.
 
 ## The puzzle engine
 
@@ -60,6 +83,7 @@ src/server/              Hono server: API, Redis state, daily scheduler, menu, t
 src/client/splash.*      inline view shown in the feed
 src/client/game.*        expanded game view
 src/client/Detector.tsx  SVG event display
+src/client/web/          standalone web build: in-browser game server and Devvit stand-ins
 devvit.json              Devvit configuration (entry points, scheduler, permissions)
 ```
 
@@ -81,12 +105,12 @@ Moderators get two subreddit menu items: **post today's event** (does nothing if
 
 ## About the author
 
-I'm Brando Sabatini, a computing infrastructure engineer in the data-acquisition group of a large LHC experiment, where I keep the online computing cluster healthy and observable. Before that I ran data-centre operations for weather-satellite missions, supported enterprise storage across EMEA, and wrote *Kubernetes for Absolute Beginners* (Apress). Every day the detector I work on turns collisions into hits, and software turns hits back into particles. Daily Collision is that job, shrunk to a coffee-break puzzle.
+I'm **[Brando Marzio Sabatini](https://www.linkedin.com/in/brandosabatini/)**, a computing infrastructure engineer in the data-acquisition group of a large LHC experiment, where I keep the online computing cluster healthy and observable. Before that I ran data-centre operations for weather-satellite missions, supported enterprise storage across EMEA, and wrote *Kubernetes for Absolute Beginners* (Apress). Every day the detector I work on turns collisions into hits, and software turns hits back into particles. Daily Collision is that job, shrunk to a coffee-break puzzle.
 
 Fan project. Not affiliated with or endorsed by CERN or any experiment. Physics is simplified for play.
 
 ## License
 
-Copyright (C) 2026 Brando Sabatini.
+Copyright (C) 2026 Brando Marzio Sabatini.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).

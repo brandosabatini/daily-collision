@@ -1,6 +1,6 @@
 /*
  * Daily Collision: drawing the detector.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import type { Hit, Track } from '../shared/puzzle';
 

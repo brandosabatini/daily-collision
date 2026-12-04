@@ -1,6 +1,6 @@
 /*
  * Daily Collision: menu actions, triggers and the daily scheduler.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import { Hono } from 'hono';
 import type { UiResponse, TriggerResponse } from '@devvit/web/shared';

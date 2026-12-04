@@ -1,6 +1,6 @@
 /*
  * Daily Collision: server entry point.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';

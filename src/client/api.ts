@@ -1,6 +1,6 @@
 /*
  * Daily Collision: calls to the app server.
- * Copyright (C) 2026 Brando Sabatini. Licensed under GPL-3.0-or-later.
+ * Copyright (C) 2026 Brando Marzio Sabatini. Licensed under GPL-3.0-or-later.
  */
 import type {
   AttemptResponse,
@@ -11,6 +11,8 @@ import type {
   OkResponse,
 } from '../shared/api';
 import type { Track } from '../shared/puzzle';
+import { IS_WEB } from './platform';
+import { localApi } from './web/localApi';
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const init: RequestInit =
@@ -38,7 +40,7 @@ function isError(v: unknown): v is ErrorResponse {
   );
 }
 
-export const api = {
+const remote = {
   init: () => call<InitResponse>('/api/init'),
   attempt: (tracks: Track[], found: Track[], strikes: number, checks: number) =>
     call<AttemptResponse>('/api/attempt', { tracks, found, strikes, checks }),
@@ -47,3 +49,14 @@ export const api = {
   comment: (message: string) => call<OkResponse>('/api/comment', { message }),
   subscribe: () => call<OkResponse>('/api/subscribe', {}),
 };
+
+export const api: typeof remote = IS_WEB
+  ? {
+      init: () => localApi.init(),
+      attempt: (tracks) => localApi.attempt(tracks),
+      hint: () => localApi.hint(),
+      leaderboard: () => localApi.leaderboard(),
+      comment: () => localApi.comment(),
+      subscribe: () => localApi.subscribe(),
+    }
+  : remote;
