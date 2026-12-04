@@ -972,3 +972,290 @@ a.btn {
 .dc-preview {
   stroke: rgba(223, 230, 240, 0.4);
 }
+
+/* ------------------------------------------------------------ light effects
+   Everything the detector does when something happens: the collision
+   flash, particles running out along tracks, calorimeter deposits, the
+   trigger sweep and the final reconstruction. */
+.dc-shock {
+  pointer-events: none;
+}
+.dc-shock-ring {
+  fill: none;
+  stroke: #ffe2ad;
+  stroke-width: 1.2;
+  transform-origin: 0 0;
+  animation: shock 0.9s cubic-bezier(0.15, 0.6, 0.35, 1) both;
+}
+.dc-shock-ring.late {
+  stroke: #7fd4f0;
+  stroke-width: 0.6;
+  animation-delay: 0.12s;
+}
+@keyframes shock {
+  from {
+    opacity: 0.95;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(9.6);
+  }
+}
+.dc-shock-core {
+  transform-origin: 0 0;
+  animation: core-flash 0.7s ease-out both;
+}
+@keyframes core-flash {
+  from {
+    opacity: 1;
+    transform: scale(1.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.animate-in .dc-calo path {
+  animation: tower-in 0.5s ease-out 0.85s both;
+}
+@keyframes tower-in {
+  from {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+    fill: rgba(255, 214, 140, 0.7);
+  }
+}
+.animate-in .dc-hit {
+  animation: hit-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes hit-in {
+  from {
+    opacity: 0;
+    transform: scale(1.9);
+    fill: #fff4dc;
+  }
+}
+
+.dc-scan {
+  pointer-events: none;
+  transform-origin: 0 0;
+  animation: sweep 0.75s linear infinite;
+}
+.dc-scan path {
+  fill: #7fd4f0;
+}
+.dc-scan line {
+  stroke: #bfeaff;
+  stroke-width: 0.7;
+  opacity: 0.85;
+}
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.scanning .dc-hits {
+  animation: hit-wait 0.75s ease-in-out infinite;
+}
+@keyframes hit-wait {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.dc-comet {
+  pointer-events: none;
+}
+.dc-dot {
+  animation: dot-life 0.95s linear both;
+}
+@keyframes dot-life {
+  0% {
+    opacity: 0;
+  }
+  1%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.dc-comet circle {
+  fill: #ffffff;
+}
+.dc-trail {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 300;
+  animation: trail 0.95s ease-out both;
+  opacity: 0;
+}
+@keyframes trail {
+  0% {
+    stroke-dashoffset: 300;
+    opacity: 0.9;
+  }
+  55% {
+    stroke-dashoffset: 0;
+    opacity: 0.55;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.dc-comet-placed .dc-trail {
+  stroke: var(--placed);
+}
+.dc-comet-real .dc-trail {
+  stroke: var(--real);
+}
+.dc-comet-golden .dc-trail {
+  stroke: var(--gold);
+}
+.dc-comet-golden circle {
+  fill: #fff3d0;
+}
+.dc-comet-ghost .dc-trail {
+  stroke: var(--ghost);
+  stroke-dasharray: 3 2;
+  animation: ghost-trail 0.9s steps(6, end) both;
+}
+@keyframes ghost-trail {
+  0%,
+  40% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.2;
+  }
+  60% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.dc-comet-ghost circle {
+  fill: #ffb3bb;
+}
+.dc-burst {
+  fill: #ffd68a;
+  stroke: #fff1d0;
+  stroke-width: 0.4;
+  animation: burst 0.7s ease-out both;
+}
+.dc-comet-real .dc-burst {
+  fill: #b9f3cf;
+}
+.dc-comet-placed .dc-burst {
+  fill: #a9e6fa;
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.board-wrap.shake .detector {
+  animation: shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+/* the whole detector lights up, layer by layer, when the event is solved */
+.celebrate .dc-modules path {
+  animation: module-wave 1.1s ease-out both;
+}
+@keyframes module-wave {
+  30% {
+    fill: #1d3b4a;
+    stroke: #3d7f8e;
+  }
+}
+.celebrate .dc-calo path {
+  animation: tower-bloom 1.4s ease-out 0.4s both;
+}
+@keyframes tower-bloom {
+  30% {
+    fill: rgba(255, 220, 150, 0.85);
+    stroke: #fff1d0;
+  }
+}
+.celebrate .dc-bg {
+  animation: bg-glow 1.6s ease-out both;
+}
+@keyframes bg-glow {
+  25% {
+    fill: rgba(40, 70, 90, 0.55);
+  }
+}
+.fx-caption {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.32em;
+  color: #e9fff1;
+  text-shadow:
+    0 0 12px rgba(159, 230, 184, 0.8),
+    0 0 2px #000;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 6px 12px 6px 16px;
+  background: rgba(5, 8, 13, 0.55);
+  border-radius: 4px;
+  animation: caption 1.6s ease-out both;
+}
+.fx-caption.bad {
+  color: #ffe1e4;
+  text-shadow:
+    0 0 12px rgba(224, 96, 110, 0.85),
+    0 0 2px #000;
+}
+@keyframes caption {
+  from {
+    opacity: 0;
+    letter-spacing: 0.6em;
+  }
+  20%,
+  75% {
+    opacity: 1;
+    letter-spacing: 0.32em;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-fx,
+  .dc-scan,
+  .dc-shock,
+  .fx-caption {
+    display: none;
+  }
+}

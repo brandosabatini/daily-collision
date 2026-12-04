@@ -16,6 +16,8 @@ Made for [Reddit's Game of the Day Hackathon](https://redditgameofday2026.devpos
 
 ![How it plays](docs/images/gameplay.png)
 
+![Collision flash, particles running out to the calorimeter, a ghost track, and the final reconstruction](docs/images/effects.png)
+
 - Particles fly out of the collision in the centre and leave one hit on each of the five detector layers.
 - Each track bends evenly: it moves the same number of slots from one layer to the next. Straight tracks are fast; curly ones are slow. The direction of the bend is the charge.
 - Tap a hit to see, as dashed lines, every track that could pass through it. Tap a second hit on one of them to draft that track.

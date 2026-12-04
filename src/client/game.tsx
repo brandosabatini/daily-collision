@@ -53,7 +53,7 @@ import {
   type Track,
 } from '../shared/puzzle';
 import { api } from './api';
-import { Detector, type TrackLayer } from './Detector';
+import { Detector, type Fx, type TrackLayer } from './Detector';
 import { nearestHit } from './geometry';
 import { formatTime, untilNextEvent, LevelDots, AttemptDots } from './ui';
 
@@ -136,6 +136,24 @@ export function Game({ initial }: { initial: InitResponse }) {
     }
   });
   const [showResult, setShowResult] = useState<boolean>(initial.progress.done);
+  const [fx, setFx] = useState<Fx[]>([]);
+  const [shock, setShock] = useState(0);
+  const [scanning, setScanning] = useState(false);
+  const [shake, setShake] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
+  const [caption, setCaption] = useState<{
+    id: number;
+    text: string;
+    bad: boolean;
+  } | null>(null);
+  const fxId = useRef(0);
+  const reducedMotion = useMemo(() => {
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  }, []);
   const downHit = useRef<Hit | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const flashTimer = useRef<number | undefined>(undefined);
@@ -171,6 +189,28 @@ export function Game({ initial }: { initial: InitResponse }) {
     flashTimer.current = window.setTimeout(
       () => setFlash({ missing: [], ghosts: [], trap: null }),
       ms
+    );
+  }, []);
+
+  /** Fires particles along tracks; each one cleans itself up. */
+  const fire = useCallback((items: Omit<Fx, 'id'>[]) => {
+    if (items.length === 0) return;
+    const add = items.map((f) => ({ ...f, id: ++fxId.current }));
+    const ids = new Set(add.map((f) => f.id));
+    setFx((p) => [...p, ...add]);
+    const last = Math.max(...add.map((f) => f.delay ?? 0));
+    window.setTimeout(
+      () => setFx((p) => p.filter((f) => !ids.has(f.id))),
+      last + 1300
+    );
+  }, []);
+
+  const showCaption = useCallback((text: string, bad = false) => {
+    const id = ++fxId.current;
+    setCaption({ id, text, bad });
+    window.setTimeout(
+      () => setCaption((c) => (c && c.id === id ? null : c)),
+      1700
     );
   }, []);
 
@@ -229,10 +269,11 @@ export function Game({ initial }: { initial: InitResponse }) {
       }
       setPlaced((p) => [...p, t]);
       setSelected(null);
+      fire([{ kind: 'placed', track: t }]);
       buzz(12);
       return true;
     },
-    [sectors, kmax, layers, hitSet, active, say, flashFor]
+    [sectors, kmax, layers, hitSet, active, say, flashFor, fire]
   );
 
   const onPointer = useCallback(
@@ -308,13 +349,23 @@ export function Game({ initial }: { initial: InitResponse }) {
     if (placed.length === 0 || busy) return;
     setBusy(true);
     setSelected(null);
+    setScanning(!reducedMotion);
     try {
-      const res = await api.attempt(
-        placed,
-        locked,
-        progress.strikes,
-        progress.checks
-      );
+      // the trigger sweep runs for a moment, even on a fast connection
+      const [res] = await Promise.all([
+        api.attempt(placed, locked, progress.strikes, progress.checks),
+        new Promise((r) => window.setTimeout(r, reducedMotion ? 0 : 700)),
+      ]);
+      setScanning(false);
+      const solvedNow = res.progress.done && res.progress.solved;
+      if (!solvedNow)
+        fire(
+          res.verdicts.map((v, i) => ({
+            kind: v.real ? ('real' as const) : ('ghost' as const),
+            track: v.track,
+            delay: i * 90,
+          }))
+        );
       const ghosts = res.verdicts.filter((v) => !v.real).map((v) => v.track);
       const merged: Progress = user.loggedIn
         ? res.progress
@@ -331,15 +382,30 @@ export function Game({ initial }: { initial: InitResponse }) {
       if (ghosts.length) {
         flashFor({ ghosts }, 1800);
         buzz(60);
+        setShake(true);
+        window.setTimeout(() => setShake(false), 420);
       }
       if (res.progress.done) {
         setSolution(res.solution);
         setStats(res.stats);
-        window.setTimeout(
-          () => setShowResult(true),
-          ghosts.length ? 1500 : 900
-        );
+        if (solvedNow) {
+          setCelebrate(true);
+          setShock((n) => n + 1);
+          fire(
+            (res.solution ?? []).map((p, i) => ({
+              kind: p.golden ? ('golden' as const) : ('real' as const),
+              track: p.track,
+              delay: 150 + i * 110,
+            }))
+          );
+          showCaption('EVENT RECONSTRUCTED');
+          buzz(40);
+        } else {
+          showCaption('EVENT LOST', true);
+        }
+        window.setTimeout(() => setShowResult(true), solvedNow ? 1900 : 1600);
       } else if (ghosts.length) {
+        showCaption(ghosts.length === 1 ? 'GHOST TRACK' : 'GHOST TRACKS', true);
         const left = MAX_STRIKES - merged.strikes;
         say(
           `${ghosts.length === 1 ? 'A ghost track' : `${ghosts.length} ghost tracks`}! ${left} ${left === 1 ? 'life' : 'lives'} left`
@@ -351,6 +417,7 @@ export function Game({ initial }: { initial: InitResponse }) {
     } catch (e) {
       say(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
+      setScanning(false);
       setBusy(false);
     }
   };
@@ -369,6 +436,7 @@ export function Game({ initial }: { initial: InitResponse }) {
         )
       );
       setHinted(trackKey(res.track));
+      fire([{ kind: 'real', track: res.track }]);
       setProgress((p) => ({
         ...p,
         hintUsed: true,
@@ -483,7 +551,7 @@ export function Game({ initial }: { initial: InitResponse }) {
         </div>
       )}
 
-      <main className="board-wrap">
+      <main className={`board-wrap ${shake ? 'shake' : ''}`}>
         <Detector
           puzzle={puzzle}
           tracks={layersToDraw}
@@ -492,10 +560,22 @@ export function Game({ initial }: { initial: InitResponse }) {
           missing={flash.missing}
           onPointer={onPointer}
           animateIn
-          className={progress.done ? 'done' : ''}
+          fx={fx}
+          shock={shock}
+          scanning={scanning}
+          className={`${progress.done ? 'done' : ''} ${celebrate ? 'celebrate' : ''} ${scanning ? 'scanning' : ''}`}
           ariaLabel={`Event display: ${puzzle.hits.length} hits, find ${nTracks} tracks`}
         />
         {coach && <div className="coach">{coach}</div>}
+        {caption && (
+          <div
+            key={caption.id}
+            className={`fx-caption ${caption.bad ? 'bad' : ''}`}
+            aria-hidden="true"
+          >
+            {caption.text}
+          </div>
+        )}
         {toast && <div className="toast">{toast}</div>}
       </main>
 
