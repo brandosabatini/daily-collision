@@ -53,6 +53,15 @@ import {
   type Track,
 } from '../shared/puzzle';
 import { api } from './api';
+import {
+  LESSONS,
+  LEVELS,
+  initFor,
+  memorySession,
+  practiceEvent,
+  type Lesson,
+  type Session,
+} from './practice';
 import { Detector, type Fx, type TrackLayer } from './Detector';
 import { nearestHit } from './geometry';
 import { formatTime, untilNextEvent, LevelDots, AttemptDots } from './ui';
@@ -61,9 +70,112 @@ const ONBOARD_KEY = 'dc_onboarded_v1';
 
 type Flash = { missing: Hit[]; ghosts: Track[]; trap: Track | null };
 
-type Sheet = 'none' | 'help' | 'board';
+type Sheet = 'none' | 'help' | 'board' | 'practice';
+
+export type Mode =
+  | { kind: 'daily' }
+  | { kind: 'training'; step: number; lesson: Lesson }
+  | { kind: 'practice'; level: number };
+
+/** Where the player can go from inside a game. */
+export type Nav = {
+  daily: () => void;
+  training: () => void;
+  practice: (level: number) => void;
+  /** Next lesson, or another practice event. */
+  next?: () => void;
+  /** Play the same lesson again. */
+  retry?: () => void;
+};
+
+function readOnboarded(): boolean {
+  try {
+    return localStorage.getItem(ONBOARD_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+function markOnboarded(): void {
+  try {
+    localStorage.setItem(ONBOARD_KEY, '1');
+  } catch {
+    // storage blocked
+  }
+}
+
+type View =
+  | { kind: 'daily' }
+  | { kind: 'training'; step: number; run?: number }
+  | { kind: 'practice'; level: number; seed: number };
 
 export function App() {
+  const [view, setView] = useState<View>(() =>
+    readOnboarded() ? { kind: 'daily' } : { kind: 'training', step: 0 }
+  );
+  const nav: Nav = {
+    daily: () => {
+      markOnboarded();
+      setView({ kind: 'daily' });
+    },
+    training: () => setView({ kind: 'training', step: 0 }),
+    practice: (level) =>
+      setView({ kind: 'practice', level, seed: Date.now() % 100000 }),
+  };
+  if (view.kind === 'training') {
+    const step = view.step;
+    return (
+      <LocalGame
+        key={`training-${step}-${view.run ?? 0}`}
+        make={() => LESSONS[step]!.make()}
+        lives={step === LESSONS.length - 1}
+        mode={{ kind: 'training', step, lesson: LESSONS[step]!.lesson }}
+        nav={{
+          ...nav,
+          retry: () => setView({ kind: 'training', step, run: Date.now() }),
+          next: () =>
+            step + 1 < LESSONS.length
+              ? setView({ kind: 'training', step: step + 1 })
+              : nav.daily(),
+        }}
+      />
+    );
+  }
+  if (view.kind === 'practice') {
+    const { level, seed } = view;
+    return (
+      <LocalGame
+        key={`practice-${level}-${seed}`}
+        make={() => practiceEvent(level, seed)}
+        lives
+        mode={{ kind: 'practice', level }}
+        nav={{ ...nav, next: () => nav.practice(level) }}
+      />
+    );
+  }
+  return <DailyApp nav={nav} />;
+}
+
+/** Training lessons and practice events: no server, nothing saved. */
+function LocalGame({
+  make,
+  lives,
+  mode,
+  nav,
+}: {
+  make: () => ReturnType<typeof practiceEvent>;
+  lives: boolean;
+  mode: Mode;
+  nav: Nav;
+}) {
+  const [{ initial, session }] = useState(() => {
+    const gen = make();
+    return { initial: initFor(gen), session: memorySession(gen, lives) };
+  });
+  return <Game initial={initial} session={session} mode={mode} nav={nav} />;
+}
+
+function DailyApp({ nav }: { nav: Nav }) {
   const [data, setData] = useState<InitResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,11 +218,24 @@ export function App() {
       </div>
     );
   }
-  return <Game initial={data} />;
+  return <Game initial={data} nav={nav} />;
 }
 
-export function Game({ initial }: { initial: InitResponse }) {
+export function Game({
+  initial,
+  session,
+  mode = { kind: 'daily' },
+  nav,
+}: {
+  initial: InitResponse;
+  session?: Session;
+  mode?: Mode;
+  nav: Nav;
+}) {
   const { puzzle } = initial;
+  const source: Session = session ?? api;
+  const training = mode.kind === 'training';
+  const showLives = !training || mode.step === LESSONS.length - 1;
   const { layers, sectors, kmax, nTracks } = puzzle;
 
   const [progress, setProgress] = useState<Progress>(initial.progress);
@@ -128,13 +253,7 @@ export function Game({ initial }: { initial: InitResponse }) {
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Sheet>('none');
-  const [onboarded, setOnboarded] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(ONBOARD_KEY) === '1';
-    } catch {
-      return true;
-    }
-  });
+  const [onboarded, setOnboarded] = useState<boolean>(readOnboarded);
   const [showResult, setShowResult] = useState<boolean>(initial.progress.done);
   const [fx, setFx] = useState<Fx[]>([]);
   const [shock, setShock] = useState(0);
@@ -255,14 +374,14 @@ export function Game({ initial }: { initial: InitResponse }) {
       );
       if (missing.length) {
         say(
-          `No hit on layer ${missing.map((m) => m.l + 1).join(', ')}, so no track there`
+          `No dot on ring ${missing.map((m) => m.l + 1).join(' and ')}, so no track there`
         );
         flashFor({ missing, trap: t });
         buzz(30);
         return true;
       }
       if (active.some((x) => tracksConflict(x, t, layers, sectors))) {
-        say('That path uses a hit that already belongs to a track');
+        say('That path uses a dot another track already has');
         flashFor({ trap: t });
         buzz(30);
         return true;
@@ -337,12 +456,9 @@ export function Game({ initial }: { initial: InitResponse }) {
   );
 
   const finishOnboarding = () => {
+    if (training) return;
     setOnboarded(true);
-    try {
-      localStorage.setItem(ONBOARD_KEY, '1');
-    } catch {
-      // storage blocked
-    }
+    markOnboarded();
   };
 
   const submit = async () => {
@@ -353,7 +469,7 @@ export function Game({ initial }: { initial: InitResponse }) {
     try {
       // the trigger sweep runs for a moment, even on a fast connection
       const [res] = await Promise.all([
-        api.attempt(placed, locked, progress.strikes, progress.checks),
+        source.attempt(placed, locked, progress.strikes, progress.checks),
         new Promise((r) => window.setTimeout(r, reducedMotion ? 0 : 700)),
       ]);
       setScanning(false);
@@ -367,13 +483,14 @@ export function Game({ initial }: { initial: InitResponse }) {
           }))
         );
       const ghosts = res.verdicts.filter((v) => !v.real).map((v) => v.track);
-      const merged: Progress = user.loggedIn
-        ? res.progress
-        : {
-            ...res.progress,
-            rows: [...progress.rows, ...res.progress.rows],
-            hintUsed: progress.hintUsed,
-          };
+      const merged: Progress =
+        user.loggedIn || session
+          ? res.progress
+          : {
+              ...res.progress,
+              rows: [...progress.rows, ...res.progress.rows],
+              hintUsed: progress.hintUsed,
+            };
       setProgress(merged);
       setPlaced([]);
       setHinted(null);
@@ -407,9 +524,11 @@ export function Game({ initial }: { initial: InitResponse }) {
       } else if (ghosts.length) {
         showCaption(ghosts.length === 1 ? 'GHOST TRACK' : 'GHOST TRACKS', true);
         const left = MAX_STRIKES - merged.strikes;
-        say(
-          `${ghosts.length === 1 ? 'A ghost track' : `${ghosts.length} ghost tracks`}! ${left} ${left === 1 ? 'life' : 'lives'} left`
-        );
+        if (!showLives) say('That was a ghost: its dots belong to real tracks');
+        else
+          say(
+            `${ghosts.length === 1 ? 'A ghost track' : `${ghosts.length} ghost tracks`}! ${left} ${left === 1 ? 'life' : 'lives'} left`
+          );
       } else {
         const real = res.verdicts.length;
         say(`${real === 1 ? 'Real track' : `All ${real} real`}: locked in`);
@@ -426,7 +545,7 @@ export function Game({ initial }: { initial: InitResponse }) {
     if (progress.hintUsed || hinted || busy) return;
     setBusy(true);
     try {
-      const res = await api.hint(locked);
+      const res = await source.hint(locked);
       // The hinted track is confirmed. Drop drafts that clash with it.
       setPlaced((p) =>
         p.filter(
@@ -478,16 +597,18 @@ export function Game({ initial }: { initial: InitResponse }) {
   const coach = useMemo(() => {
     if (progress.done) return null;
     if (selected && options.length === 0)
-      return 'No free track runs through this hit. It may be noise.';
+      return 'No free track runs through this dot. It may be a stray dot.';
+    if (training) return null;
     if (onboarded) return null;
     if (active.length === 0 && !selected)
-      return 'Tap a hit. Dashed lines show every track that could pass through it.';
+      return 'Tap a dot. Dashed lines show every track that could pass through it.';
     if (active.length === 0 && selected)
-      return 'Now tap another hit on a dashed line to draft that track.';
+      return 'Now tap another dot on a dashed line to draw that track.';
     if (active.length < nTracks)
-      return `Draft all ${nTracks} tracks. They never share a hit, and some hits line up by chance: ghosts.`;
-    return 'Drafting is free. Press Reconstruct to check: each ghost you check costs a life.';
+      return `Draw all ${nTracks} tracks. They never share a dot, and some dots line up by accident: ghosts.`;
+    return 'Drawing is free. Press Check: each ghost you check costs a life.';
   }, [
+    training,
     progress.done,
     selected,
     options.length,
@@ -498,16 +619,24 @@ export function Game({ initial }: { initial: InitResponse }) {
 
   const remaining = nTracks - locked.length;
   const checkLabel =
-    placed.length === 0
-      ? 'Reconstruct'
-      : placed.length === remaining
-        ? 'Reconstruct'
-        : `Check ${placed.length} track${placed.length === 1 ? '' : 's'}`;
+    placed.length === 0 || placed.length === remaining
+      ? 'Check'
+      : `Check ${placed.length} track${placed.length === 1 ? '' : 's'}`;
+  const eyebrow =
+    mode.kind === 'training'
+      ? `Training ${mode.step + 1}/${LESSONS.length} · ${mode.lesson.title}`
+      : mode.kind === 'practice'
+        ? `Practice · ${LEVELS[mode.level]?.name ?? ''}`
+        : `#${puzzle.number} · ${puzzle.theme}`;
 
   return (
     <div className="screen game">
       <header className="topbar">
-        {IS_WEB ? (
+        {mode.kind !== 'daily' ? (
+          <button className="text-btn" onClick={nav.daily}>
+            {training ? 'Skip' : 'Today'}
+          </button>
+        ) : IS_WEB ? (
           <span className="icon-spacer" />
         ) : (
           <button
@@ -521,9 +650,7 @@ export function Game({ initial }: { initial: InitResponse }) {
           </button>
         )}
         <div className="title-block">
-          <div className="eyebrow">
-            #{puzzle.number} · {puzzle.theme}
-          </div>
+          <div className="eyebrow">{eyebrow}</div>
           <div className="title">Daily Collision</div>
         </div>
         <button
@@ -542,15 +669,22 @@ export function Game({ initial }: { initial: InitResponse }) {
           </b>{' '}
           tracks
         </span>
-        <AttemptDots strikes={progress.strikes} max={MAX_STRIKES} />
-        <LevelDots level={puzzle.level} />
+        {showLives && (
+          <AttemptDots strikes={progress.strikes} max={MAX_STRIKES} />
+        )}
+        {!training && <LevelDots level={puzzle.level} />}
       </div>
-      {IS_WEB && (
+      {IS_WEB && !training && (
         <div className="sim-note">
           Simulated event · the LHC is in Long Shutdown 3
         </div>
       )}
 
+      {training && !progress.done && (
+        <div className="lesson-card" role="note">
+          {mode.lesson.text}
+        </div>
+      )}
       <main className={`board-wrap ${shake ? 'shake' : ''}`}>
         <Detector
           puzzle={puzzle}
@@ -564,7 +698,7 @@ export function Game({ initial }: { initial: InitResponse }) {
           shock={shock}
           scanning={scanning}
           className={`${progress.done ? 'done' : ''} ${celebrate ? 'celebrate' : ''} ${scanning ? 'scanning' : ''}`}
-          ariaLabel={`Event display: ${puzzle.hits.length} hits, find ${nTracks} tracks`}
+          ariaLabel={`Event display: ${puzzle.hits.length} dots, find ${nTracks} tracks`}
         />
         {coach && <div className="coach">{coach}</div>}
         {caption && (
@@ -576,7 +710,14 @@ export function Game({ initial }: { initial: InitResponse }) {
             {caption.text}
           </div>
         )}
-        {toast && <div className="toast">{toast}</div>}
+        <div className="sr-only" aria-live="polite">
+          {toast ?? caption?.text ?? ''}
+        </div>
+        {toast && (
+          <div className="toast" aria-hidden="true">
+            {toast}
+          </div>
+        )}
       </main>
 
       {!progress.done ? (
@@ -591,14 +732,16 @@ export function Game({ initial }: { initial: InitResponse }) {
           >
             Clear
           </button>
-          <button
-            className="btn ghost-btn"
-            disabled={progress.hintUsed || busy || remaining <= 1}
-            onClick={() => void askHint()}
-            title="Reveal one real track (once per event)"
-          >
-            Hint
-          </button>
+          {!training && (
+            <button
+              className="btn ghost-btn"
+              disabled={progress.hintUsed || busy || remaining <= 1}
+              onClick={() => void askHint()}
+              title="Reveal one real track (once per event)"
+            >
+              Hint
+            </button>
+          )}
           <button
             className={`btn primary ${active.length === nTracks ? 'ready' : ''}`}
             disabled={placed.length === 0 || busy}
@@ -615,8 +758,18 @@ export function Game({ initial }: { initial: InitResponse }) {
         </footer>
       )}
 
-      {showResult && progress.done && (
+      {showResult && progress.done && mode.kind !== 'daily' && (
+        <SessionDone
+          mode={mode}
+          progress={progress}
+          nav={nav}
+          onClose={() => setShowResult(false)}
+          onLevels={() => setSheet('practice')}
+        />
+      )}
+      {showResult && progress.done && mode.kind === 'daily' && (
         <Result
+          onPractice={() => setSheet('practice')}
           initial={initial}
           progress={progress}
           solution={solution ?? []}
@@ -636,7 +789,19 @@ export function Game({ initial }: { initial: InitResponse }) {
         </footer>
       )}
       {sheet === 'help' && (
-        <Help nTracks={nTracks} onClose={() => setSheet('none')} />
+        <Help
+          nTracks={nTracks}
+          onClose={() => setSheet('none')}
+          onTraining={nav.training}
+          onPractice={() => setSheet('practice')}
+        />
+      )}
+      {sheet === 'practice' && (
+        <PracticePicker
+          onPick={nav.practice}
+          onTraining={nav.training}
+          onClose={() => setSheet('none')}
+        />
       )}
       {sheet === 'board' && <Leaderboard onClose={() => setSheet('none')} />}
     </div>
@@ -646,6 +811,7 @@ export function Game({ initial }: { initial: InitResponse }) {
 // ------------------------------------------------------------------ result
 
 export function Result({
+  onPractice,
   initial,
   progress,
   solution,
@@ -663,6 +829,7 @@ export function Result({
   onClose: () => void;
   onBoard: () => void;
   say: (m: string) => void;
+  onPractice: () => void;
 }) {
   const { puzzle } = initial;
   const [message, setMessage] = useState('');
@@ -867,6 +1034,9 @@ export function Result({
         )}
 
         <div className="result-actions">
+          <button className="btn primary" onClick={onPractice}>
+            Practice more
+          </button>
           <button className="btn ghost-btn" onClick={() => void share()}>
             {shareLabel}
           </button>
@@ -917,12 +1087,59 @@ export function Result({
 
 // ------------------------------------------------------------------ help
 
+/** A tiny drawing for the help steps. */
+function MiniBoard({ kind }: { kind: 'dots' | 'curve' | 'ghost' }) {
+  const ring = [10, 17, 24, 31, 38];
+  const pt = (r: number, deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return [r * Math.cos(a), r * Math.sin(a)] as const;
+  };
+  const path = (start: number, bend: number) =>
+    ring.map((r, i) => pt(r, start + bend * i));
+  const tracks =
+    kind === 'dots'
+      ? [path(40, 0)]
+      : kind === 'curve'
+        ? [path(30, 14), path(200, -14)]
+        : [path(20, 14), path(110, -14)];
+  const ghost = kind === 'ghost' ? path(64, 0) : null;
+  const line = (pts: (readonly [number, number])[]) =>
+    `M0,0 L${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L')}`;
+  return (
+    <svg className="mini" viewBox="-44 -44 88 88" aria-hidden="true">
+      {ring.map((r) => (
+        <circle key={r} r={r} className="mini-ring" />
+      ))}
+      {ghost && <path d={line(ghost)} className="mini-ghost" />}
+      {tracks.map((t, i) => (
+        <path key={i} d={line(t)} className="mini-track" />
+      ))}
+      {[...tracks, ...(ghost ? [ghost] : [])].flat().map(([x, y], i) => (
+        <rect
+          key={i}
+          x={x - 1.8}
+          y={y - 1.8}
+          width="3.6"
+          height="3.6"
+          rx="0.8"
+          className="mini-dot"
+        />
+      ))}
+      <circle r="3" className="mini-core" />
+    </svg>
+  );
+}
+
 export function Help({
   nTracks,
   onClose,
+  onTraining,
+  onPractice,
 }: {
   nTracks: number;
   onClose: () => void;
+  onTraining: () => void;
+  onPractice: () => void;
 }) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -935,44 +1152,55 @@ export function Help({
           ×
         </button>
         <h2>How to play</h2>
-        <ul className="rules">
+        <ol className="steps">
           <li>
-            Particles fly out of the collision in the centre and leave one{' '}
-            <b className="hit-word">hit</b> on each of the five layers.
+            <MiniBoard kind="dots" />
+            <div>
+              <b>Connect the dots.</b> Two particles collided in the centre.
+              Each piece that flew out left one <b className="hit-word">dot</b>{' '}
+              on every ring. Tap two dots to draw its track.
+            </div>
           </li>
           <li>
-            Each track bends evenly: it moves the same number of slots from one
-            layer to the next.
+            <MiniBoard kind="curve" />
+            <div>
+              <b>Tracks curve evenly.</b> A track moves the same amount from
+              ring to ring. Tap a dot and dashed lines show every track that
+              fits.
+            </div>
           </li>
           <li>
-            Tap one hit, then another on a dashed line, to draft a track. Tap it
-            again to remove it.
+            <MiniBoard kind="ghost" />
+            <div>
+              <b>Watch for ghosts.</b> Some dots line up by accident. Today
+              there are exactly {nTracks} real tracks and they never share a
+              dot, so only one set fits.
+            </div>
           </li>
-          <li>
-            There are exactly {nTracks} real tracks and they never share a hit.
-            Some hits are noise, and some line up by chance: those are{' '}
-            <b className="ghost-word">ghost tracks</b>.
-          </li>
-          <li>
-            Drafting is free. Reconstruct checks your drafts: real tracks lock
-            in green, and each check that holds a ghost costs one of your{' '}
-            {MAX_STRIKES} lives.
-          </li>
-          <li>
-            Only one full set of {nTracks} tracks fits the hits. Find it before
-            you check and you can’t miss.
-          </li>
-        </ul>
+        </ol>
+        <p className="small">
+          Drawing is free. <b>Check</b> locks real tracks in green; each check
+          that holds a <b className="ghost-word">ghost</b> costs one of your{' '}
+          {MAX_STRIKES} lives. One hint per event.
+        </p>
+        <div className="result-actions">
+          <button className="btn ghost-btn" onClick={onTraining}>
+            Replay training
+          </button>
+          <button className="btn ghost-btn" onClick={onPractice}>
+            Practice levels
+          </button>
+        </div>
         <p className="small muted">
-          A new event lands every day at 00:00 UTC. Monday is gentle; Higgs
-          Sunday is not.
+          A new event every day at 00:00 UTC. Monday is gentle; Higgs Sunday is
+          not.
         </p>
         <hr />
         <p className="small muted">
-          The LHC has been in Long Shutdown 3 since June 2026, being rebuilt as
-          the High-Luminosity LHC. Until beams return, every event here is
-          simulated. Real tracking software untangles hits like these forty
-          million times a second.
+          This is how physicists at CERN rebuild what happened in a collision:
+          real software joins dots like these forty million times a second. The
+          LHC has been in Long Shutdown 3 since June 2026, so every event here
+          is simulated.
         </p>
         <p className="small muted">
           Made by{' '}
@@ -986,6 +1214,129 @@ export function Help({
             Source code (GPL-3.0)
           </button>
         </p>
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ practice
+
+export function PracticePicker({
+  onPick,
+  onTraining,
+  onClose,
+}: {
+  onPick: (level: number) => void;
+  onTraining: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="sheet"
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Practice"
+      >
+        <button className="sheet-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+        <h2>Practice</h2>
+        <p className="small muted">
+          Endless extra events. They don’t touch your streak or the leaderboard.
+        </p>
+        <div className="levels">
+          {LEVELS.map((lv, i) => (
+            <button
+              key={lv.name}
+              className="level-btn"
+              onClick={() => onPick(i)}
+            >
+              <span className="level-name">{lv.name}</span>
+              <span className="level-note">{lv.note}</span>
+              <LevelDots level={[1, 3, 5][i] ?? 1} />
+            </button>
+          ))}
+        </div>
+        <button className="link" onClick={onTraining}>
+          Replay the training
+        </button>
+      </section>
+    </div>
+  );
+}
+
+export function SessionDone({
+  mode,
+  progress,
+  nav,
+  onClose,
+  onLevels,
+}: {
+  mode: Mode;
+  progress: Progress;
+  nav: Nav;
+  onClose: () => void;
+  onLevels: () => void;
+}) {
+  const last = mode.kind === 'training' && mode.step === LESSONS.length - 1;
+  const headline = !progress.solved
+    ? 'The event got away'
+    : mode.kind === 'training'
+      ? last
+        ? 'Training complete!'
+        : 'Nice!'
+      : progress.strikes === 0
+        ? 'Clean reconstruction!'
+        : 'Event reconstructed';
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="sheet result"
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Results"
+      >
+        <button className="sheet-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+        <div className="eyebrow">
+          {mode.kind === 'training'
+            ? `Training ${mode.step + 1}/${LESSONS.length}`
+            : `Practice · ${LEVELS[mode.kind === 'practice' ? mode.level : 0]?.name}`}
+        </div>
+        <h2 className={progress.solved ? 'win' : 'lose'}>{headline}</h2>
+        {mode.kind === 'training' ? (
+          <p>{progress.solved ? mode.lesson.done : 'Try it once more.'}</p>
+        ) : (
+          <p className="small muted">
+            {progress.strikes} ghost{progress.strikes === 1 ? '' : 's'} checked
+            {progress.seconds ? ` · ${formatTime(progress.seconds)}` : ''}
+          </p>
+        )}
+        <div className="result-actions">
+          {mode.kind === 'training' ? (
+            progress.solved ? (
+              <button className="btn primary" onClick={nav.next}>
+                {last ? 'Play today’s event' : 'Next lesson'}
+              </button>
+            ) : (
+              <button className="btn primary" onClick={nav.retry}>
+                Try again
+              </button>
+            )
+          ) : (
+            <>
+              <button className="btn primary" onClick={nav.next}>
+                Another one
+              </button>
+              <button className="btn ghost-btn" onClick={onLevels}>
+                Change level
+              </button>
+              <button className="btn ghost-btn" onClick={nav.daily}>
+                Today’s event
+              </button>
+            </>
+          )}
+        </div>
       </section>
     </div>
   );

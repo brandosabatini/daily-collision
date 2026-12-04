@@ -127,7 +127,7 @@ export function addDays(date: string, n: number): string {
 const WEEK: DayConfig[] = [
   {
     theme: 'Higgs Sunday',
-    blurb: 'H → ZZ → 4μ. Four stiff muons hide in a busy event.',
+    blurb: 'The big one: 8 tracks, and 4 straight gold tracks hide the Higgs.',
     level: 5,
     layers: 5,
     sectors: 24,
@@ -141,7 +141,7 @@ const WEEK: DayConfig[] = [
   },
   {
     theme: 'Minimum bias',
-    blurb: 'A quiet bunch crossing to warm up the week.',
+    blurb: 'A quiet warm-up: 4 tracks and only a few ghosts.',
     level: 1,
     layers: 5,
     sectors: 24,
@@ -155,7 +155,7 @@ const WEEK: DayConfig[] = [
   },
   {
     theme: 'W boson',
-    blurb: 'W → μν. One stiff muon, and the neutrino escapes unseen.',
+    blurb: 'One straight gold track. Its invisible partner escaped unseen.',
     level: 2,
     layers: 5,
     sectors: 24,
@@ -169,7 +169,7 @@ const WEEK: DayConfig[] = [
   },
   {
     theme: 'Z boson',
-    blurb: 'Z → μ⁺μ⁻. Two muons fly out back to back.',
+    blurb: 'Two gold tracks fly out, curving opposite ways.',
     level: 3,
     layers: 5,
     sectors: 24,
@@ -183,7 +183,7 @@ const WEEK: DayConfig[] = [
   },
   {
     theme: 'Top pair',
-    blurb: 'tt̄ production. Lots of curly tracks from the decays.',
+    blurb: 'Lots of curly tracks. Take your time.',
     level: 3,
     layers: 5,
     sectors: 24,
@@ -197,7 +197,7 @@ const WEEK: DayConfig[] = [
   },
   {
     theme: 'Di-jet',
-    blurb: 'Two sprays of particles. Crossings everywhere.',
+    blurb: 'Two sprays of particles crossing everywhere.',
     level: 4,
     layers: 5,
     sectors: 24,
@@ -211,7 +211,7 @@ const WEEK: DayConfig[] = [
   },
   {
     theme: 'Pile-up',
-    blurb: 'Busy Saturday: many collisions in one crossing.',
+    blurb: 'Busy Saturday: the most dots of the week.',
     level: 4,
     layers: 5,
     sectors: 24,

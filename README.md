@@ -18,12 +18,17 @@ Made for [Reddit's Game of the Day Hackathon](https://redditgameofday2026.devpos
 
 ![Collision flash, particles running out to the calorimeter, a ghost track, and the final reconstruction](docs/images/effects.png)
 
-- Particles fly out of the collision in the centre and leave one hit on each of the five detector layers.
-- Each track bends evenly: it moves the same number of slots from one layer to the next. Straight tracks are fast; curly ones are slow. The direction of the bend is the charge.
-- Tap a hit to see, as dashed lines, every track that could pass through it. Tap a second hit on one of them to draft that track.
-- There are exactly *N* real tracks, and they never share a hit. Some hits are noise. Some line up by chance into ghosts.
-- **Drafting is free. Checking is not.** Press Reconstruct to check your drafts: real tracks lock in green, and any check that holds a ghost costs one of your three lives.
-- Only one full set of *N* tracks fits the hits. If you find it before you check anything, you can't miss.
+No physics needed: the first time you open it, a playable one-minute training walks you through it in four small steps.
+
+- **Connect the dots.** Two particles collided in the centre. Each piece that flew out left one dot on every ring. Tap two dots to draw its track.
+- **Tracks curve evenly.** A track moves the same amount from ring to ring. Tap a dot and dashed lines show every track that fits through it.
+- **Watch for ghosts.** Some dots line up by accident. There are exactly *N* real tracks and they never share a dot, so only one set fits.
+- **Drawing is free, checking is not.** Press Check: real tracks lock in green, and any check that holds a ghost costs one of your three lives. One hint per event.
+- **Practice levels.** After the daily event, play endless Easy, Medium and Hard events. They never touch your streak or the leaderboard.
+
+| Training | How to play | Practice |
+| --- | --- | --- |
+| ![Training](docs/images/phone-training.png) | ![How to play](docs/images/phone-help.png) | ![Practice levels](docs/images/phone-practice.png) |
 
 A week of events runs from gentle to brutal:
 

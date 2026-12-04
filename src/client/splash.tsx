@@ -52,8 +52,14 @@ export function Splash() {
       }))
     : progress.found.map((t) => ({ track: t, kind: 'real' }));
 
-  let cta = 'Start shift';
-  let status = `Reconstruct ${puzzle.nTracks} tracks`;
+  let cta = 'Play';
+  let isNew = false;
+  try {
+    isNew = localStorage.getItem('dc_onboarded_v1') !== '1';
+  } catch {
+    // storage blocked
+  }
+  let status = `Find ${puzzle.nTracks} tracks`;
   if (progress.done) {
     cta = 'See results';
     status = progress.solved
@@ -88,6 +94,9 @@ export function Splash() {
         <div className="theme-line">
           <b>{puzzle.theme}</b> <LevelDots level={puzzle.level} />
         </div>
+        <p className="tagline">
+          Connect the dots to rebuild a particle collision.
+        </p>
         <p className="blurb">{puzzle.blurb}</p>
         <button
           className={`btn primary big ${progress.done ? '' : 'ready'}`}
@@ -96,7 +105,11 @@ export function Splash() {
           {cta}
         </button>
         <div className="splash-meta">
-          <span>{status}</span>
+          <span>
+            {isNew && !progress.done && progress.checks === 0
+              ? 'New here? A 1-minute training comes first'
+              : status}
+          </span>
           {user.loggedIn && user.streak > 0 && (
             <span>{user.streak}-day streak</span>
           )}
