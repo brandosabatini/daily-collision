@@ -98,7 +98,7 @@ export function Splash() {
         <div className="splash-meta">
           <span>{status}</span>
           {user.loggedIn && user.streak > 0 && (
-            <span>🔥 {user.streak}-day streak</span>
+            <span>{user.streak}-day streak</span>
           )}
           {stats && stats.players > 0 && <span>{stats.players} played</span>}
         </div>

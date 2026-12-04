@@ -540,6 +540,14 @@ export function Game({ initial }: { initial: InitResponse }) {
           say={say}
         />
       )}
+      {IS_WEB && (
+        <footer className="credit">
+          © 2026 {AUTHOR} ·{' '}
+          <a href={REPO_URL} target="_blank" rel="noopener">
+            GPL-3.0
+          </a>
+        </footer>
+      )}
       {sheet === 'help' && (
         <Help nTracks={nTracks} onClose={() => setSheet('none')} />
       )}
@@ -733,7 +741,7 @@ export function Result({
 
         {user.loggedIn ? (
           <p className="small muted">
-            {IS_WEB ? 'Your rank' : 'Your flair'}: <b>⚛ {user.rank}</b>
+            {IS_WEB ? 'Your rank' : 'Your flair'}: <b>{user.rank}</b>
             {user.nextRank
               ? ` · ${user.nextRank.at - user.solved} more solve(s) to ${user.nextRank.title}`
               : ''}

@@ -862,3 +862,113 @@ a.btn {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ------------------------------------------------------------ minimal control-room skin
+   Plain, dark, almost monochrome: thin lines, one warm accent for hits,
+   one cool accent for your own tracks. No decoration. */
+:root {
+  --bg: #05080d;
+  --bg-2: #080d15;
+  --panel: #0c1320;
+  --line: #1a2536;
+  --text: #dfe6f0;
+  --muted: #6f7f96;
+  --hit: #e8b04a;
+  --placed: #7fd4f0;
+  --real: #9fe6b8;
+  --gold: #f2c35b;
+  --ghost: #e0606e;
+  --accent: #e8b04a;
+}
+.screen {
+  background: radial-gradient(90% 60% at 50% 42%, #0d1626 0%, var(--bg) 70%);
+}
+.btn {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: 42px;
+  padding: 10px 16px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #120c02;
+  font-weight: 700;
+}
+.btn.primary.ready:not(:disabled) {
+  animation: none;
+  box-shadow: none;
+}
+.btn:disabled {
+  opacity: 0.35;
+}
+.pill,
+.icon-btn {
+  border-radius: 6px;
+}
+.sheet,
+.toast,
+.coach {
+  border-radius: 8px;
+}
+.coach {
+  background: rgba(12, 19, 32, 0.9);
+  font-size: 13px;
+  color: var(--muted);
+}
+.result h2,
+.sheet h2 {
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.eyebrow {
+  letter-spacing: 0.16em;
+}
+.actions {
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+}
+.actions .btn.primary {
+  max-width: 300px;
+}
+.credit {
+  flex: 0 0 auto;
+  text-align: center;
+  padding: 0 12px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  opacity: 0.7;
+  pointer-events: auto;
+}
+.credit a {
+  color: var(--muted);
+}
+.game {
+  position: relative;
+}
+.dc-bg {
+  fill: rgba(8, 13, 21, 0.5);
+  stroke: #14202f;
+}
+.dc-modules path {
+  fill: #0e1828;
+  stroke: #17243a;
+}
+.dc-calo path {
+  fill: rgba(232, 176, 74, 0.16);
+  stroke: rgba(232, 176, 74, 0.35);
+}
+.dc-calo-ring {
+  stroke: #17243a;
+  stroke-dasharray: none;
+}
+.dc-preview {
+  stroke: rgba(223, 230, 240, 0.4);
+}
