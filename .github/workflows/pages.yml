@@ -34,7 +34,7 @@ jobs:
       - name: Build the web version
         run: npm run build:web
       - name: Upload
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist/web
   deploy:
